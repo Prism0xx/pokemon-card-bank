@@ -1,7 +1,7 @@
-// Shortcut: $('status') finds the element with id="status"
+// Shortcut: $('status') finds the element with id="status". Block 1
 const $ = (id) => document.getElementById(id);
 
-let worker; // the text reader, created once and reused
+let worker; // the text reader, created once and reused Block 2
 function loadImage(file) {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -10,7 +10,54 @@ function loadImage(file) {
     img.src = URL.createObjectURL(file);
   });
 }
-// Cut a horizontal strip out of the photo. top and height are fractions (0 to 1).
+let workerLang;
+let stream = null;
+let matches = [];
+let page = 0;
+
+const LANGUAGES = {
+  'en':    { ocr: 'eng',     poke: ['en'],            tag: '' },
+  'ja':    { ocr: 'jpn',     poke: ['ja-hrkt', 'ja'], tag: 'japanese' },
+  'zh-tw': { ocr: 'chi_tra', poke: ['zh-hant'],       tag: 'chinese' },
+  'zh-cn': { ocr: 'chi_sim', poke: ['zh-hans'],       tag: 'chinese' },
+};
+const api = () => `https://api.tcgdex.net/v2/${$('language').value}`;
+const POKE = 'https://pokeapi.co/api/v2/pokemon-species';
+let typedName = '';
+const translations = {};
+
+async function machineTranslate(text) {
+  if (translations[text]) return translations[text];
+  try {
+    const from = $('language').value;
+    const data = await getJson(
+      `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${from}|en`);
+    if (Number(data.responseStatus) !== 200) return text;
+    translations[text] = data.responseData.translatedText;
+    return translations[text];
+  } catch (error) {
+    return text;
+  }
+}
+
+async function translateCard(card) {
+  if ($('language').value === 'en') return card;
+  const original = card.name;
+  let english = typedName;
+  if (card.dexId?.length) {
+    const species = await getJson(`${POKE}/${card.dexId[0]}`);
+    const suffix = original.match(/(ex|EX|GX|VMAX|VSTAR|V)$/);
+    english = species.names.find((n) => n.language.name === 'en').name;
+    if (suffix) english += ` ${suffix[0]}`;
+  }
+  if (!english) english = await machineTranslate(original);
+  card.english = english;
+  card.name = `${english} (${original})`;
+  card.set.name = `${await machineTranslate(card.set.name)} (${card.set.id})`;
+  return card;
+}
+
+// Cut a horizontal strip out of the photo. top and height are fractions (0 to 1). Block 3
 function cropStrip(img, top, height) {
   const canvas = document.createElement('canvas');
   canvas.width = 1200;
@@ -22,36 +69,51 @@ function cropStrip(img, top, height) {
   );
   return canvas;
 }
-function guessName(text) {
-  const skip = ['basic', 'stage', 'trainer', 'evolves', 'from'];
-  const words = text.match(/[A-Za-z'é-]{3,}/g) || [];
-  return words.find((w) => !skip.includes(w.toLowerCase())) || '';
+
+// Block 4
+async function readCard(img) {
+  const lang = LANGUAGES[$('language').value].ocr;
+  if (workerLang !== lang) {
+    if (worker) await worker.terminate();
+    worker = await Tesseract.createWorker(lang);
+    workerLang = lang;
+  }
+  const top = (await worker.recognize(cropStrip(img, 0, 0.15))).data.text;
+  const bottom = (await worker.recognize(cropStrip(img, 0.85, 0.15))).data.text;
+
+  let words;
+  if (lang === 'eng') {
+    const skip = ['basic', 'stage', 'trainer', 'evolves', 'from'];
+    words = (top.match(/[A-Za-z'é-]{3,}/g) || []).filter((w) => !skip.includes(w.toLowerCase()));
+  } else {
+    const clean = top.replace(/\s|たね|基礎|基础|進化|进化/g, '');
+    words = clean.match(lang === 'jpn' ? /[\u3040-\u30ff]{2,}/g : /[\u4e00-\u9fff]{2,}/g) || [];
+  }
+  const number = bottom.match(/(\d{1,3})\s*\/\s*(\d{1,3})/);
+
+  $('nameInput').value = words[0] || '';
+  $('numberInput').value = number ? `${number[1]}/${number[2]}` : '';
+  return Boolean(number);
 }
+
+// Block 5
 $('photo').addEventListener('change', async (event) => {
   const file = event.target.files[0];
   if (!file) return;
   $('status').textContent = 'Reading card...';
   try {
-    const img = await loadImage(file);
-    if (!worker) worker = await Tesseract.createWorker('eng');
-
-    const top = await worker.recognize(cropStrip(img, 0, 0.15));
-    const bottom = await worker.recognize(cropStrip(img, 0.85, 0.15));
-
-    $('nameInput').value = guessName(top.data.text);
-    const number = bottom.data.text.match(/(\d{1,3})\s*\/\s*(\d{1,3})/);
-    $('numberInput').value = number ? `${number[1]}/${number[2]}` : '';
-    $('status').textContent = 'Check the fields, then tap Search.';
+    await readCard(await loadImage(file));
+    await search();
   } catch (error) {
     console.error(error);
-    $('status').textContent = 'Could not read the photo. Type the name instead.';
+    $('status').textContent = 'Could not read the photo.';
   }
-  event.target.value = ''; // lets you pick the same photo again
+  event.target.value = '';
 });
-const API = 'https://api.tcgdex.net/v2/en';
+
+// Block 6
 let bank = JSON.parse(localStorage.getItem('cardBank') || '[]');
 
-// Helper that creates an element with some text in it
 function make(tag, text = '') {
   const element = document.createElement(tag);
   element.textContent = text;
@@ -63,30 +125,77 @@ async function getJson(url) {
   if (!response.ok) throw new Error(`Request failed: ${response.status}`);
   return response.json();
 }
-$('searchBtn').addEventListener('click', async () => {
-  const name = $('nameInput').value.trim();
-  if (!name) return;
+
+// Block 7
+async function translateName(english, lang) {
+  const slug = english.toLowerCase()
+    .replace(/\s+(ex|gx|v|vmax|vstar)$/, '')
+    .replace(/[.']/g, '')
+    .replace(/\s+/g, '-');
+  const species = await getJson(`${POKE}/${slug}`);
+  const match = species.names.find((n) =>
+    LANGUAGES[lang].poke.includes(n.language.name.toLowerCase()));
+  return match ? match.name : english;
+}
+
+function priceQuery(card) {
+  const lang = $('language').value;
+  if (lang === 'en') return `${card.name} ${card.set.name} ${card.localId}`;
+  return `${card.english} ${card.localId} ${LANGUAGES[lang].tag}`;
+}
+async function findCards() {
+  const lang = $('language').value;
+  let name = $('nameInput').value.trim();
+  typedName = /^[\x00-\x7F]+$/.test(name) ? name : '';
   const [number, total] = $('numberInput').value.split('/').map((n) => parseInt(n, 10));
+  if (!name && !number) return [];
+  if (name && lang !== 'en' && /^[\x00-\x7F]+$/.test(name)) {
+    name = await translateName(name, lang);
+  }
+  const filter = name ? `name=${encodeURIComponent(name)}` : `localId=${number}`;
+  let cards = await getJson(`${api()}/cards?${filter}`);
+  if (number) cards = cards.filter((c) => parseInt(c.localId, 10) === number);
+
+  const sets = await getJson(`${api()}/sets`);
+  const sizes = {};
+  for (const s of sets) sizes[s.id] = s.cardCount?.official;
+  for (const c of cards) {
+    c.sizeMatches = sizes[c.id.slice(0, c.id.lastIndexOf('-'))] === total;
+  }
+  return cards.sort((a, b) => b.sizeMatches - a.sizeMatches);
+}
+
+async function showPage() {
+  const start = page * 10;
+  const details = await Promise.all(
+    matches.slice(start, start + 10).map((c) => getJson(`${api()}/cards/${c.id}`))
+  );
+  $('results').replaceChildren();
+  for (const card of details) await showCard(await translateCard(card));
+
+  const pages = Math.ceil(matches.length / 10);
+  $('pager').hidden = pages < 2;
+  $('pageInfo').textContent = ` Page ${page + 1} of ${pages} `;
+  $('prevBtn').disabled = page === 0;
+  $('nextBtn').disabled = page >= pages - 1;
+}
+async function search() {
   $('status').textContent = 'Searching...';
   try {
-    let cards = await getJson(`${API}/cards?name=${encodeURIComponent(name)}`);
-    if (number) cards = cards.filter((c) => parseInt(c.localId, 10) === number);
-
-    // Fetch the details (including the set) of up to 20 matches
-    const details = await Promise.all(
-      cards.slice(0, 20).map((c) => getJson(`${API}/cards/${c.id}`))
-    );
-    // Sets whose size matches the "/102" part go first
-    details.sort((a, b) =>
-      (b.set.cardCount.official === total) - (a.set.cardCount.official === total));
-
-    showResults(details);
-    $('status').textContent = details.length ? 'Pick your card.' : 'No match found.';
+    matches = await findCards();
+    page = 0;
+    await showPage();
+    $('status').textContent = matches.length ? `${matches.length} found.` : 'No match found.';
   } catch (error) {
     console.error(error);
-    $('status').textContent = 'Search failed. Check your connection.';
+    $('status').textContent = 'Search failed. Check the name, language and connection.';
   }
-});
+}
+
+$('searchBtn').addEventListener('click', search);
+$('prevBtn').addEventListener('click', () => { page--; showPage(); });
+$('nextBtn').addEventListener('click', () => { page++; showPage(); });
+// Block 8
 function cardBox(imageUrl) {
   const box = make('div');
   box.className = 'card';
@@ -99,58 +208,142 @@ function cardBox(imageUrl) {
   box.append(info);
   return { box, info };
 }
-function showResults(cards) {
-  $('results').replaceChildren();
-  for (const card of cards) {
-    const { box, info } = cardBox(card.image);
 
-    const link = make('a', 'Check price on PriceCharting');
-    const query = `${card.name} ${card.set.name} ${card.localId}`;
-    link.href = `https://www.pricecharting.com/search-products?type=prices&q=${encodeURIComponent(query)}`;
-    link.target = '_blank';
-
-    const condition = make('select');
-    for (const c of ['Near mint', 'Played', 'Damaged', 'Graded']) condition.append(make('option', c));
-
-    const price = make('input');
-    price.type = 'number';
-    price.step = '0.01';
-    price.placeholder = 'Price in $';
-
-    const save = make('button', 'Save to bank');
-    save.addEventListener('click', () => {
-      bank.push({
-        key: Date.now(), name: card.name, set: card.set.name,
-        number: card.localId, image: card.image,
-        condition: condition.value, price: Number(price.value) || 0,
-      });
-      storeAndShow();
-      $('results').replaceChildren();
-      $('status').textContent = `${card.name} saved.`;
-    });
-
-    info.append(make('strong', card.name), make('div', `${card.set.name} · #${card.localId}`),
-      link, condition, price, save);
-    $('results').append(box);
-  }
+// Block 9
+function saveCard(card, query, price, condition) {
+  bank.push({
+    key: Date.now(), name: card.name, set: card.set.name,
+    number: card.localId, image: card.image,
+    query, condition, price,
+  });
+  storeAndShow();
+  $('status').textContent = `${card.name} saved.`;
 }
+
+function priceLink(query) {
+  const link = make('a', 'Check price');
+  link.href = `https://www.pricecharting.com/search-products?type=prices&q=${encodeURIComponent(query)}`;
+  link.target = '_blank';
+  return link;
+}
+
+async function showCard(card) {
+  const { box, info } = cardBox(card.image);
+  const query = await priceQuery(card);
+
+  const condition = make('select');
+  for (const c of ['Near mint', 'Played', 'Damaged', 'Graded']) condition.append(make('option', c));
+
+  const price = make('input');
+  price.type = 'number';
+  price.step = '0.01';
+  price.placeholder = 'Price in $';
+
+  const save = make('button', 'Save to bank');
+  save.addEventListener('click', () =>
+    saveCard(card, query, Number(price.value) || 0, condition.value));
+
+  info.append(make('strong', card.name), make('div', `${card.set.name} · #${card.localId}`),
+    priceLink(query), condition, price, save);
+  $('results').append(box);
+}
+
+// Block 10
 function storeAndShow() {
   localStorage.setItem('cardBank', JSON.stringify(bank));
   $('collection').replaceChildren();
   for (const item of bank) {
     const { box, info } = cardBox(item.image);
+
+    const edit = make('button', 'Edit price');
+    edit.addEventListener('click', () => {
+      const answer = prompt('Price in $', item.price);
+      if (answer === null) return;
+      item.price = Number(answer.replace(',', '.')) || 0;
+      storeAndShow();
+    });
+
     const remove = make('button', 'Remove');
     remove.addEventListener('click', () => {
       if (!confirm(`Remove ${item.name}?`)) return;
       bank = bank.filter((other) => other.key !== item.key);
       storeAndShow();
     });
+
     info.append(make('strong', item.name), make('div', `${item.set} · #${item.number}`),
-      make('div', `${item.condition} · $${item.price.toFixed(2)}`), remove);
+      make('div', `${item.condition} · $${item.price.toFixed(2)}`),
+      priceLink(item.query || `${item.name} ${item.set} ${item.number}`), edit, remove);
     $('collection').append(box);
   }
   $('total').textContent = bank.reduce((sum, item) => sum + item.price, 0).toFixed(2);
 }
+
+// Block 11
+function stopCamera() {
+  if (stream) stream.getTracks().forEach((track) => track.stop());
+  stream = null;
+  $('camera').hidden = true;
+  $('liveBtn').textContent = 'Live scan';
+}
+
+function grabFrame(video) {
+  const width = Math.min(video.videoWidth, video.videoHeight * 63 / 88);
+  const height = width * 88 / 63;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  canvas.getContext('2d').drawImage(video,
+    (video.videoWidth - width) / 2, (video.videoHeight - height) / 2, width, height,
+    0, 0, width, height);
+  return canvas;
+}
+
+async function scanLoop(session) {
+  if (stream !== session) return;
+  try {
+    const video = $('camera');
+    if (video.videoWidth && await readCard(grabFrame(video))) {
+      const found = await findCards();
+      if (stream !== session) return;
+      if (found.length) {
+        stopCamera();
+        matches = found;
+        page = 0;
+        const sure = found.filter((c) => c.sizeMatches);
+        if (sure.length === 1) {
+          const card = await translateCard(await getJson(`${api()}/cards/${sure[0].id}`));
+          saveCard(card, await priceQuery(card), 0, 'Near mint');
+          $('results').replaceChildren();
+          $('pager').hidden = true;
+        } else {
+          await showPage();
+          $('status').textContent = 'Pick your card.';
+        }
+        return;
+      }
+    }
+  } catch (error) {
+    console.error(error);
+  }
+  setTimeout(() => scanLoop(session), 1000);
+}
+
+$('liveBtn').addEventListener('click', async () => {
+  if (stream) return stopCamera();
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: 'environment', width: { ideal: 1920 } },
+    });
+    $('camera').srcObject = stream;
+    $('camera').hidden = false;
+    $('liveBtn').textContent = 'Stop camera';
+    $('status').textContent = 'Fill the red box with your card.';
+    scanLoop(stream);
+  } catch (error) {
+    console.error(error);
+    $('status').textContent = 'Camera not available. Check the permission.';
+  }
+});
 $('exportBtn').addEventListener('click', () => {
   const link = make('a');
   link.href = URL.createObjectURL(new Blob([JSON.stringify(bank)], { type: 'application/json' }));

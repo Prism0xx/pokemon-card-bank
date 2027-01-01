@@ -4,3 +4,5 @@ input:not([type=file]), select { width: 100%; }
 .button { display: block; text-align: center; background: #c62828; color: white; border-radius: 8px; }
 .card { display: flex; gap: 12px; border: 1px solid #ccc; border-radius: 8px; padding: 10px; margin: 8px 0; }
 .card img { width: 80px; align-self: flex-start; }
+#camera { width: 100%; aspect-ratio: 63 / 88; object-fit: cover; border: 3px solid #c62828; border-radius: 12px; }
+[hidden] { display: none !important; }
