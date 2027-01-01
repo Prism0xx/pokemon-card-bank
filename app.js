@@ -1,4 +1,4 @@
-// Shortcut: $('status') finds the element with id="status". Block 1
+// Shortcut: $('status') finds the element with id="status". Block 1a
 const $ = (id) => document.getElementById(id);
 
 let worker; // the text reader, created once and reused Block 2
