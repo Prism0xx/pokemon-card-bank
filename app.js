@@ -11,6 +11,7 @@ function loadImage(file) {
   });
 }
 let workerLang;
+let digitWorker;
 let stream = null;
 let matches = [];
 let page = 0;
@@ -71,28 +72,55 @@ function cropStrip(img, top, height) {
 }
 
 // Block 4
+function cropNumber(img, left) {
+  const canvas = document.createElement('canvas');
+  const width = img.width * 0.5;
+  const height = img.height * 0.12;
+  canvas.width = 1200;
+  canvas.height = Math.round(1200 * height / width);
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(img, img.width * left, img.height * 0.88, width, height,
+    0, 0, canvas.width, canvas.height);
+
+  const picture = ctx.getImageData(0, 0, canvas.width, canvas.height);
+  const p = picture.data;
+  for (let i = 0; i < p.length; i += 4) {
+    const grey = 0.3 * p[i] + 0.59 * p[i + 1] + 0.11 * p[i + 2];
+    p[i] = p[i + 1] = p[i + 2] = (grey - 128) * 1.6 + 128;
+  }
+  ctx.putImageData(picture, 0, 0);
+  return canvas;
+}
+
+async function readNumber(img) {
+  if (!digitWorker) {
+    digitWorker = await Tesseract.createWorker('eng');
+    await digitWorker.setParameters({
+      tessedit_char_whitelist: '0123456789/',
+      tessedit_pageseg_mode: '11',
+    });
+  }
+  for (const left of [0, 0.5]) {
+    const text = (await digitWorker.recognize(cropNumber(img, left))).data.text;
+    const number = text.match(/(\d{1,3})\s*\/\s*(\d{1,3})/);
+    if (number) return `${number[1]}/${number[2]}`;
+  }
+  return '';
+}
 async function readCard(img) {
-  const lang = LANGUAGES[$('language').value].ocr;
-  if (workerLang !== lang) {
-    if (worker) await worker.terminate();
-    worker = await Tesseract.createWorker(lang);
-    workerLang = lang;
-  }
-  const top = (await worker.recognize(cropStrip(img, 0, 0.15))).data.text;
-  const bottom = (await worker.recognize(cropStrip(img, 0.85, 0.15))).data.text;
+  const number = await readNumber(img);
+  $('numberInput').value = number;
 
-  let words;
-  if (lang === 'eng') {
+  let name = '';
+  if ($('language').value === 'en') {
+    if (!worker) worker = await Tesseract.createWorker('eng');
+    const top = (await worker.recognize(cropStrip(img, 0, 0.15))).data.text;
     const skip = ['basic', 'stage', 'trainer', 'evolves', 'from'];
-    words = (top.match(/[A-Za-z'é-]{3,}/g) || []).filter((w) => !skip.includes(w.toLowerCase()));
-  } else {
-    const clean = top.replace(/\s|たね|基礎|基础|進化|进化/g, '');
-    words = clean.match(lang === 'jpn' ? /[\u3040-\u30ff]{2,}/g : /[\u4e00-\u9fff]{2,}/g) || [];
+    const words = (top.match(/[A-Za-z'é-]{3,}/g) || [])
+      .filter((w) => !skip.includes(w.toLowerCase()));
+    name = words[0] || '';
   }
-  const number = bottom.match(/(\d{1,3})\s*\/\s*(\d{1,3})/);
-
-  $('nameInput').value = words[0] || '';
-  $('numberInput').value = number ? `${number[1]}/${number[2]}` : '';
+  $('nameInput').value = name;
   return Boolean(number);
 }
 
@@ -303,7 +331,7 @@ async function scanLoop(session) {
         matches = found;
         page = 0;
         const sure = found.filter((c) => c.sizeMatches);
-        if (sure.length === 1) {
+        if (sure.length === 1 && $('language').value === 'en') {
           const card = await translateCard(await getJson(`${api()}/cards/${sure[0].id}`));
           saveCard(card, await priceQuery(card), 'Near mint');
           $('results').replaceChildren();
