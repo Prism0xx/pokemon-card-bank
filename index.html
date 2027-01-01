@@ -1,0 +1,31 @@
+<!DOCTYPE html
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nico & Nia's Card Bank</title>
+    <link rel="apple-touch-icon" href="icon.png">
+    <link rel="stylesheet" href="style.css">
+</head>
+
+<body>
+    <h1>Nico & Nia's Card Bank </h1>
+
+    <label class ="button">
+        <input type="file" id="photo" accept="image/*" capture="environment" hidden>
+    </label>
+    <p id="status"></p>
+
+    <input id="nameInput" placeholder="Name, e.g. Charizard">
+    <input id="numberInput" placeholder="Number, e.g. 4/102">
+    <button id="searchBtn">Search</button>
+    <div id="results"></div>
+    <h2>Our bank: $<span id="total">0.00</span></h2>
+  <div id="collection"></div>
+
+  <button id="exportBtn">Download backup</button>
+  <label>Restore backup <input type="file" id="importInput" accept=".json"></label>
+
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <script src="app.js"></script>
+</body>
