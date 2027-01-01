@@ -210,11 +210,11 @@ function cardBox(imageUrl) {
 }
 
 // Block 9
-function saveCard(card, query, price, condition) {
+function saveCard(card, query, condition) {
   bank.push({
     key: Date.now(), name: card.name, set: card.set.name,
     number: card.localId, image: card.image,
-    query, condition, price,
+    query, condition,
   });
   storeAndShow();
   $('status').textContent = `${card.name} saved.`;
@@ -234,17 +234,12 @@ async function showCard(card) {
   const condition = make('select');
   for (const c of ['Near mint', 'Played', 'Damaged', 'Graded']) condition.append(make('option', c));
 
-  const price = make('input');
-  price.type = 'number';
-  price.step = '0.01';
-  price.placeholder = 'Price in $';
-
   const save = make('button', 'Save to bank');
-  save.addEventListener('click', () =>
-    saveCard(card, query, Number(price.value) || 0, condition.value));
+  save.addEventListener('click', () => saveCard(card, query, condition.value));
 
   info.append(make('strong', card.name), make('div', `${card.set.name} · #${card.localId}`),
-    priceLink(query), condition, price, save);
+    condition, save);
+  box.append(priceLink(query));
   $('results').append(box);
 }
 
@@ -255,15 +250,8 @@ function storeAndShow() {
   for (const item of bank) {
     const { box, info } = cardBox(item.image);
 
-    const edit = make('button', 'Edit price');
-    edit.addEventListener('click', () => {
-      const answer = prompt('Price in $', item.price);
-      if (answer === null) return;
-      item.price = Number(answer.replace(',', '.')) || 0;
-      storeAndShow();
-    });
-
     const remove = make('button', 'Remove');
+    remove.hidden = true;
     remove.addEventListener('click', () => {
       if (!confirm(`Remove ${item.name}?`)) return;
       bank = bank.filter((other) => other.key !== item.key);
@@ -271,11 +259,16 @@ function storeAndShow() {
     });
 
     info.append(make('strong', item.name), make('div', `${item.set} · #${item.number}`),
-      make('div', `${item.condition} · $${item.price.toFixed(2)}`),
-      priceLink(item.query || `${item.name} ${item.set} ${item.number}`), edit, remove);
+      make('small', item.condition), remove);
+    box.append(priceLink(item.query || `${item.name} ${item.set} ${item.number}`));
+
+    box.addEventListener('click', (event) => {
+      if (event.target.closest('a, button')) return;
+      remove.hidden = !remove.hidden;
+    });
     $('collection').append(box);
   }
-  $('total').textContent = bank.reduce((sum, item) => sum + item.price, 0).toFixed(2);
+  $('count').textContent = bank.length;
 }
 
 // Block 11
@@ -312,7 +305,7 @@ async function scanLoop(session) {
         const sure = found.filter((c) => c.sizeMatches);
         if (sure.length === 1) {
           const card = await translateCard(await getJson(`${api()}/cards/${sure[0].id}`));
-          saveCard(card, await priceQuery(card), 0, 'Near mint');
+          saveCard(card, await priceQuery(card), 'Near mint');
           $('results').replaceChildren();
           $('pager').hidden = true;
         } else {

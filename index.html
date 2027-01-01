@@ -1,44 +1,56 @@
-<!DOCTYPE html
+<!DOCTYPE html>
 <html lang="en">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Nico & Nia's Card Bank</title>
-    <link rel="apple-touch-icon" href="icon.png">
-    <link rel="stylesheet" href="style.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Card Bank</title>
+  <link rel="apple-touch-icon" href="icon.png">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Space+Grotesk:wght@500;700&display=swap">
+  <link rel="stylesheet" href="style.css?v=3">
 </head>
-
 <body>
-    <h1>Nico & Nia's Pokemon Card Bank </h1>
+  <header>
+    <h1>Card Bank</h1>
+    <select id="language" aria-label="Card language">
+      <option value="en">English</option>
+      <option value="ja">Japanese</option>
+      <option value="zh-tw">Chinese (Traditional)</option>
+      <option value="zh-cn">Chinese (Simplified)</option>
+    </select>
+  </header>
 
-    <label class ="button">
-        <input type="file" id="photo" accept="image/*" capture="environment" hidden>
+  <div class="actions">
+    <button id="liveBtn">Live scan</button>
+    <label class="button">
+      Take photo
+      <input type="file" id="photo" accept="image/*" capture="environment" hidden>
     </label>
-    <p id="status"></p>
-      <select id="language">
-    <option value="en">English</option>
-    <option value="ja">Japanese</option>
-    <option value="zh-tw">Chinese (Traditional)</option>
-    <option value="zh-cn">Chinese (Simplified)</option>
-  </select>
-  <button id="liveBtn">Live scan</button>
+  </div>
   <video id="camera" autoplay muted playsinline hidden></video>
 
-    <input id="nameInput" placeholder="Name, e.g. Charizard">
-    <input id="numberInput" placeholder="Number, e.g. 4/102">
+  <div class="search">
+    <input id="nameInput" placeholder="Name">
+    <input id="numberInput" placeholder="4/102">
     <button id="searchBtn">Search</button>
-    <div id="results"></div>
-      <div id="pager" hidden>
+  </div>
+  <p id="status"></p>
+
+  <div id="results"></div>
+  <div id="pager" hidden>
     <button id="prevBtn">Previous</button>
     <span id="pageInfo"></span>
     <button id="nextBtn">Next</button>
   </div>
-    <h2>Our bank: $<span id="total">0.00</span></h2>
+
+  <h2>Your cards · <span id="count">0</span></h2>
   <div id="collection"></div>
 
-  <button id="exportBtn">Download backup</button>
-  <label>Restore backup <input type="file" id="importInput" accept=".json"></label>
+  <footer>
+    <button id="exportBtn">Download backup</button>
+    <label>Restore backup <input type="file" id="importInput" accept=".json"></label>
+  </footer>
 
   <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
-  <script src="app.js"></script>
+  <script src="app.js?v=3"></script>
 </body>
+</html>
