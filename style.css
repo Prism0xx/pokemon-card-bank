@@ -25,5 +25,7 @@ button:disabled { opacity: 0.4; }
 
 #camera { width: 100%; aspect-ratio: 63 / 88; object-fit: cover; border: 3px solid #f5c451; border-radius: 12px; margin-top: 12px; }
 #pager { justify-content: center; }
-footer { margin-top: 24px; font-size: 13px; color: #a7b0c2; }
+footer { display: flex; flex-direction: column; gap: 12px; margin-top: 24px; }
+footer label { font-size: 13px; color: #a7b0c2; }
+#importInput { display: block; width: 100%; margin-top: 6px; padding: 10px 12px; }
 [hidden] { display: none !important; }
